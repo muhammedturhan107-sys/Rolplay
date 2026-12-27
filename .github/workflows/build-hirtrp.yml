@@ -1,0 +1,74 @@
+name: Build HirtRP JAR
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-hirtrp.yml"
+      - "HirtRP-kaynak-v2.zip"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Download source archive if not present
+        shell: bash
+        run: |
+          if [ ! -f "HirtRP-kaynak-v2.zip" ]; then
+            curl -fL --retry 3 \
+              "https://github.com/muhammedturhan107-sys/Rolplay/raw/refs/heads/main/HirtRP-kaynak-v2.zip" \
+              -o HirtRP-kaynak-v2.zip
+          fi
+
+      - name: Extract and locate Maven project
+        id: project
+        shell: bash
+        run: |
+          mkdir -p build-source
+          unzip -q HirtRP-kaynak-v2.zip -d build-source
+          POM="$(find build-source -type f -name pom.xml -print -quit)"
+          if [ -z "$POM" ]; then
+            echo "pom.xml was not found in the source archive."
+            find build-source -maxdepth 4 -type f | sort | head -200
+            exit 1
+          fi
+          echo "pom=$POM" >> "$GITHUB_OUTPUT"
+          echo "Found Maven project: $POM"
+
+      - name: Build plugin
+        run: mvn -B -ntp -f "${{ steps.project.outputs.pom }}" clean package
+
+      - name: Verify JAR output
+        id: jar
+        shell: bash
+        run: |
+          JAR="$(find build-source -type f -path '*/target/*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' -print -quit)"
+          if [ -z "$JAR" ]; then
+            echo "Build completed but no plugin JAR was produced."
+            exit 1
+          fi
+          mkdir -p release
+          cp "$JAR" release/HirtRP.jar
+          echo "Built: $JAR"
+          ls -lh release/HirtRP.jar
+
+      - name: Upload compiled JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: HirtRP-JAR
+          path: release/HirtRP.jar
+          if-no-files-found: error
+          retention-days: 14
