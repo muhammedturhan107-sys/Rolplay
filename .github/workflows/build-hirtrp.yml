@@ -22,7 +22,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
 
       - name: Download source archive if not present
         shell: bash
